@@ -9,23 +9,31 @@ import { toast } from "sonner";
 const amounts = [10, 50, 100, 500];
 
 export function DepositButton() {
+  const [selected, setSelected] = useState<number | null>(null);
   const [customAmount, setCustomAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  async function handleDeposit(amount: number) {
+  const displayAmount = selected ?? Number(customAmount);
+  const canDeposit = displayAmount > 0 && !loading;
+
+  async function handleDeposit() {
+    if (!canDeposit) return;
+
     setLoading(true);
     try {
       const res = await fetch("/api/wallet/deposit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify({ amount: displayAmount }),
       });
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error || "充值失败");
       } else {
         toast.success(data.message);
+        setSelected(null);
+        setCustomAmount("");
         router.refresh();
       }
     } catch {
@@ -42,8 +50,11 @@ export function DepositButton() {
         {amounts.map((amt) => (
           <Button
             key={amt}
-            variant="outline"
-            onClick={() => handleDeposit(amt)}
+            variant={selected === amt ? "default" : "outline"}
+            onClick={() => {
+              setSelected(amt);
+              setCustomAmount("");
+            }}
             disabled={loading}
           >
             ¥{amt}
@@ -55,15 +66,16 @@ export function DepositButton() {
           type="number"
           placeholder="自定义金额"
           value={customAmount}
-          onChange={(e) => setCustomAmount(e.target.value)}
+          onChange={(e) => {
+            setCustomAmount(e.target.value);
+            setSelected(null);
+          }}
           min={1}
           max={10000}
+          disabled={loading}
         />
-        <Button
-          onClick={() => handleDeposit(Number(customAmount))}
-          disabled={loading || !customAmount || Number(customAmount) <= 0}
-        >
-          充值
+        <Button onClick={handleDeposit} disabled={!canDeposit}>
+          {loading ? "处理中..." : "确认充值"}
         </Button>
       </div>
     </div>

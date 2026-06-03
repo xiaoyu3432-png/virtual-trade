@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MessageSquare } from "lucide-react";
@@ -8,24 +8,41 @@ import { MessageSquare } from "lucide-react";
 export function MessageBadge() {
   const [count, setCount] = useState(0);
 
-  useEffect(() => {
-    async function checkUnread() {
-      try {
-        const res = await fetch("/api/chat/unread");
-        if (res.ok) {
-          const data = await res.json();
-          setCount(data.count || 0);
-        }
-      } catch {
-        // Silently fail
+  const checkUnread = useCallback(async () => {
+    try {
+      const res = await fetch("/api/chat/unread", { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const data = await res.json();
+        setCount(data.count || 0);
       }
+    } catch {
+      // silent
     }
-
-    checkUnread();
-    // Poll every 5 seconds for real-time feel
-    const interval = setInterval(checkUnread, 5000);
-    return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    checkUnread();
+
+    // Poll every 30s instead of 5s, only when tab is visible
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        checkUnread();
+      }
+    }, 30000);
+
+    // Also check immediately when user switches back to the tab
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        checkUnread();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [checkUnread]);
 
   return (
     <Link href="/chat" className="relative">

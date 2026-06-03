@@ -11,7 +11,6 @@ import {
   ShoppingCart,
   Store,
   UserPlus,
-  Wallet,
   Shield,
 } from "lucide-react";
 
@@ -19,7 +18,6 @@ const navItems = [
   { href: "/admin", label: "数据概览", icon: BarChart3 },
   { href: "/admin/users", label: "用户管理", icon: Users },
   { href: "/admin/add-support", label: "添加客服", icon: UserPlus },
-  { href: "/admin/add-balance", label: "添加余额", icon: Wallet },
   { href: "/admin/products", label: "商品管理", icon: Package },
   { href: "/admin/orders", label: "订单管理", icon: ShoppingCart },
   { href: "/admin/disputes", label: "纠纷处理", icon: AlertTriangle },

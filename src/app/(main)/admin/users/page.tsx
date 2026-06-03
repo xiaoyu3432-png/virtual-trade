@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
-import { desc } from "drizzle-orm";
+import { users, wallets } from "@/lib/db/schema";
+import { desc, eq } from "drizzle-orm";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
@@ -27,8 +27,17 @@ export default async function AdminUsersPage() {
   if (!session?.user) redirect("/login");
 
   const allUsers = await db
-    .select()
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      banned: users.banned,
+      createdAt: users.createdAt,
+      balance: wallets.balance,
+    })
     .from(users)
+    .leftJoin(wallets, eq(users.id, wallets.userId))
     .orderBy(desc(users.createdAt));
 
   return (
@@ -42,6 +51,7 @@ export default async function AdminUsersPage() {
               <TableHead>用户名</TableHead>
               <TableHead>邮箱</TableHead>
               <TableHead>角色</TableHead>
+              <TableHead>余额</TableHead>
               <TableHead>状态</TableHead>
               <TableHead>注册时间</TableHead>
               <TableHead>操作</TableHead>
@@ -58,6 +68,15 @@ export default async function AdminUsersPage() {
                   <Badge variant="outline">
                     {roleLabels[user.role] || user.role}
                   </Badge>
+                </TableCell>
+                <TableCell>
+                  {user.role === "buyer" ? (
+                    <span className="text-sm font-medium">
+                      ¥{Number(user.balance || 0).toFixed(2)}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">-</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   {user.banned ? (

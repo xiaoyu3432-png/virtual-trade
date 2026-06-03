@@ -14,6 +14,7 @@ import {
   sellerApplications,
 } from "./schema";
 import { eq, and, desc, asc, sql, count, gt } from "drizzle-orm";
+import { cached, invalidatePattern } from "@/lib/redis/cache";
 
 // ==================== Products ====================
 
@@ -34,75 +35,87 @@ export async function getProducts(options?: {
     limit = 20,
   } = options || {};
 
-  const conditions = [eq(products.status, status as any)];
-  if (categoryId) conditions.push(eq(products.categoryId, categoryId));
+  const cacheKey = `products:${status}:${categoryId || "all"}:${sortBy}:${page}:${limit}`;
 
-  const orderBy =
-    sortBy === "price-asc"
-      ? asc(products.price)
-      : sortBy === "price-desc"
-      ? desc(products.price)
-      : sortBy === "popular"
-      ? desc(products.soldCount)
-      : desc(products.createdAt);
+  return cached(
+    cacheKey,
+    async () => {
+      const conditions = [eq(products.status, status as any)];
+      if (categoryId) conditions.push(eq(products.categoryId, categoryId));
 
-  const offset = (page - 1) * limit;
+      const orderBy =
+        sortBy === "price-asc"
+          ? asc(products.price)
+          : sortBy === "price-desc"
+          ? desc(products.price)
+          : sortBy === "popular"
+          ? desc(products.soldCount)
+          : desc(products.createdAt);
 
-  const results = await db
-    .select({
-      id: products.id,
-      title: products.title,
-      description: products.description,
-      price: products.price,
-      originalPrice: products.originalPrice,
-      stockCount: products.stockCount,
-      soldCount: products.soldCount,
-      imageUrl: products.imageUrl,
-      createdAt: products.createdAt,
-      sellerName: users.name,
-      sellerAvatar: users.avatar,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
-    })
-    .from(products)
-    .leftJoin(users, eq(products.sellerId, users.id))
-    .leftJoin(categories, eq(products.categoryId, categories.id))
-    .where(and(...conditions))
-    .orderBy(orderBy)
-    .limit(limit)
-    .offset(offset);
+      const offset = (page - 1) * limit;
 
-  return results;
+      return db
+        .select({
+          id: products.id,
+          title: products.title,
+          description: products.description,
+          price: products.price,
+          originalPrice: products.originalPrice,
+          stockCount: products.stockCount,
+          soldCount: products.soldCount,
+          imageUrl: products.imageUrl,
+          createdAt: products.createdAt,
+          sellerName: users.name,
+          sellerAvatar: users.avatar,
+          categoryName: categories.name,
+          categorySlug: categories.slug,
+        })
+        .from(products)
+        .leftJoin(users, eq(products.sellerId, users.id))
+        .leftJoin(categories, eq(products.categoryId, categories.id))
+        .where(and(...conditions))
+        .orderBy(orderBy)
+        .limit(limit)
+        .offset(offset);
+    },
+    30 // 30s TTL — products change more often
+  );
 }
 
 export async function getProductById(productId: string) {
-  const result = await db
-    .select({
-      id: products.id,
-      sellerId: products.sellerId,
-      title: products.title,
-      description: products.description,
-      price: products.price,
-      originalPrice: products.originalPrice,
-      stockCount: products.stockCount,
-      soldCount: products.soldCount,
-      imageUrl: products.imageUrl,
-      autoDelivery: products.autoDelivery,
-      status: products.status,
-      createdAt: products.createdAt,
-      categoryId: products.categoryId,
-      sellerName: users.name,
-      sellerAvatar: users.avatar,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
-    })
-    .from(products)
-    .leftJoin(users, eq(products.sellerId, users.id))
-    .leftJoin(categories, eq(products.categoryId, categories.id))
-    .where(eq(products.id, productId))
-    .limit(1);
+  return cached(
+    `product:${productId}`,
+    async () => {
+      const result = await db
+        .select({
+          id: products.id,
+          sellerId: products.sellerId,
+          title: products.title,
+          description: products.description,
+          price: products.price,
+          originalPrice: products.originalPrice,
+          stockCount: products.stockCount,
+          soldCount: products.soldCount,
+          imageUrl: products.imageUrl,
+          autoDelivery: products.autoDelivery,
+          status: products.status,
+          createdAt: products.createdAt,
+          categoryId: products.categoryId,
+          sellerName: users.name,
+          sellerAvatar: users.avatar,
+          categoryName: categories.name,
+          categorySlug: categories.slug,
+        })
+        .from(products)
+        .leftJoin(users, eq(products.sellerId, users.id))
+        .leftJoin(categories, eq(products.categoryId, categories.id))
+        .where(eq(products.id, productId))
+        .limit(1);
 
-  return result[0] || null;
+      return result[0] || null;
+    },
+    30 // 30s TTL
+  );
 }
 
 export async function getProductsBySeller(sellerId: string) {
@@ -116,7 +129,10 @@ export async function getProductsBySeller(sellerId: string) {
 // ==================== Categories ====================
 
 export async function getCategories() {
-  return db.select().from(categories).orderBy(asc(categories.sortOrder));
+  return cached("categories:all", () =>
+    db.select().from(categories).orderBy(asc(categories.sortOrder)),
+    300 // 5 min TTL — categories rarely change
+  );
 }
 
 // ==================== Orders ====================

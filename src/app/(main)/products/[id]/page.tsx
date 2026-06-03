@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import Image from "next/image";
+import type { Metadata } from "next";
 import { getProductById } from "@/lib/db/queries";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,6 +9,25 @@ import { Separator } from "@/components/ui/separator";
 import { ShoppingCart, Shield, Zap, Star, User, MessageSquare } from "lucide-react";
 import { BuyButton } from "./buy-button";
 import { ContactSellerButton } from "./contact-seller";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const product = await getProductById(id);
+  if (!product) return { title: "商品未找到" };
+  return {
+    title: `${product.title} - VirtualTrade`,
+    description: product.description?.slice(0, 160) || `${product.title}，售价¥${product.price}`,
+    openGraph: {
+      title: product.title,
+      description: product.description?.slice(0, 160),
+      images: product.imageUrl ? [product.imageUrl] : [],
+    },
+  };
+}
 
 export default async function ProductDetailPage({
   params,
@@ -35,11 +56,14 @@ export default async function ProductDetailPage({
           </div>
 
           {product.imageUrl && (
-            <div className="aspect-video rounded-lg overflow-hidden bg-muted">
-              <img
+            <div className="aspect-video rounded-lg overflow-hidden bg-muted relative">
+              <Image
                 src={product.imageUrl}
                 alt={product.title}
-                className="w-full h-full object-cover"
+                fill
+                sizes="(max-width: 768px) 100vw, 66vw"
+                className="object-cover"
+                priority
               />
             </div>
           )}

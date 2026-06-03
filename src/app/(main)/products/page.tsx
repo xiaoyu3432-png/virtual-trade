@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -15,34 +17,62 @@ import { SearchBar } from "@/components/products/search-bar";
 import { CategoryFilter } from "@/components/products/category-filter";
 import { SortSelect } from "@/components/products/sort-select";
 
-export default async function ProductsPage({
-  searchParams,
+// Loading skeleton for the product grid
+function ProductsSkeleton() {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Card key={i} className="flex flex-col">
+          <CardHeader className="pb-3">
+            <div className="h-5 w-16 bg-muted rounded animate-pulse" />
+            <div className="h-5 w-3/4 bg-muted rounded animate-pulse mt-2" />
+            <div className="h-4 w-full bg-muted rounded animate-pulse mt-1" />
+          </CardHeader>
+          <CardContent className="flex-1">
+            <div className="h-8 w-20 bg-muted rounded animate-pulse" />
+            <div className="h-4 w-24 bg-muted rounded animate-pulse mt-2" />
+          </CardContent>
+          <CardFooter>
+            <div className="h-9 w-full bg-muted rounded animate-pulse" />
+          </CardFooter>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// Server component that fetches and renders products
+async function ProductGrid({
+  category,
+  sort,
+  q,
 }: {
-  searchParams: Promise<{ category?: string; sort?: string; q?: string }>;
+  category?: string;
+  sort?: string;
+  q?: string;
 }) {
-  const params = await searchParams;
   const categories = await getCategories();
 
   const products = await getProducts({
-    categoryId: params.category
-      ? categories.find((c) => c.slug === params.category)?.id
+    categoryId: category
+      ? categories.find((c) => c.slug === category)?.id
       : undefined,
-    sortBy: (params.sort as any) || "newest",
+    sortBy: (sort as any) || "newest",
   });
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      {/* Search and Filter */}
+    <>
+      {/* Filter bar */}
       <div className="flex flex-col md:flex-row gap-4 mb-8">
-        <SearchBar defaultValue={params.q} />
-        <CategoryFilter categories={categories} defaultValue={params.category} />
-        <SortSelect defaultValue={params.sort} />
+        <SearchBar defaultValue={q} />
+        <CategoryFilter categories={categories} defaultValue={category} />
+        <SortSelect defaultValue={sort} />
       </div>
 
       {/* Results count */}
-      {params.q && (
+      {q && (
         <p className="text-sm text-muted-foreground mb-4">
-          搜索 "{params.q}" 找到 {products.length} 个结果
+          搜索 "{q}" 找到 {products.length} 个结果
         </p>
       )}
 
@@ -50,7 +80,7 @@ export default async function ProductsPage({
       {products.length === 0 ? (
         <div className="text-center py-20">
           <p className="text-muted-foreground text-lg">
-            {params.q ? "没有找到相关商品" : "暂无商品"}
+            {q ? "没有找到相关商品" : "暂无商品"}
           </p>
         </div>
       ) : (
@@ -77,6 +107,18 @@ export default async function ProductsPage({
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex-1">
+                {product.imageUrl && (
+                  <div className="aspect-video rounded-md overflow-hidden bg-muted relative mb-3">
+                    <Image
+                      src={product.imageUrl}
+                      alt={product.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      className="object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                )}
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-bold text-primary">
                     ¥{Number(product.price).toFixed(0)}
@@ -104,6 +146,26 @@ export default async function ProductsPage({
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; sort?: string; q?: string }>;
+}) {
+  const params = await searchParams;
+
+  return (
+    <div className="container mx-auto py-8 px-4">
+      <Suspense fallback={<ProductsSkeleton />}>
+        <ProductGrid
+          category={params.category}
+          sort={params.sort}
+          q={params.q}
+        />
+      </Suspense>
     </div>
   );
 }
